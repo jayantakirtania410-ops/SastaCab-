@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Public Service | Ride-Sharing</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+    <style>
+        :root { --accent: #FFC043; --bg: #000000; --card: #1A1A1A; }
+        body { background-color: var(--bg); color: white; font-family: 'Poppins', sans-serif; }
+        .uber-input { background: #262626; border: 1px solid #333; border-radius: 8px; padding: 12px 16px; width: 100%; color: white; }
+        .uber-input:focus { border-color: var(--accent); outline: none; }
+        .btn-main { background: var(--accent); color: black; font-weight: bold; border-radius: 12px; transition: 0.2s; }
+        .btn-main:active { transform: scale(0.98); }
+        .nav-active { border-bottom: 3px solid var(--accent); color: var(--accent); }
+        .hidden { display: none; }
+        /* Smooth Loading Animation */
+        .loader { border: 4px solid #333; border-top: 4px solid var(--accent); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="main-app" class="max-w-md mx-auto min-h-screen flex flex-col">
+    
+    <nav class="flex justify-around bg-[#111] p-4 text-sm font-medium border-b border-white/5">
+        <div onclick="switchPage('customer')" id="nav-customer" class="nav-active cursor-pointer">যাত্রী</div>
+        <div onclick="switchPage('driver')" id="nav-driver" class="cursor-pointer">চালক</div>
+        <div onclick="switchPage('admin')" id="nav-admin" class="cursor-pointer">অ্যাডমিন</div>
+    </nav>
+
+    <section id="customer-page" class="p-5 flex-1 space-y-6">
+        <h1 class="text-2xl font-black text-amber-500 italic">PUBLIC SERVICE</h1>
+        
+        <div class="bg-[#1A1A1A] rounded-2xl p-4 shadow-xl border border-white/5 space-y-3">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-circle text-[10px] text-blue-500"></i>
+                <input type="text" id="p-up" placeholder="আপনার অবস্থান (Pick-up)" class="bg-transparent w-full text-sm outline-none">
+            </div>
+            <hr class="opacity-10">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-square text-[10px] text-amber-500"></i>
+                <input type="text" id="d-off" placeholder="কোথায় যাবেন? (Drop-off)" class="bg-transparent w-full text-sm outline-none">
+            </div>
+        </div>
+
+        <h3 class="font-bold text-gray-400 text-xs uppercase tracking-widest">গাড়ির ধরন বেছে নিন</h3>
+        <div id="vehicle-list" class="space-y-3">
+            </div>
+
+        <button onclick="bookRide()" class="w-full btn-main py-4 text-lg">রাইড বুক করুন</button>
+    </section>
+
+    <section id="driver-page" class="hidden p-5 space-y-6">
+        <div class="text-center">
+            <h2 class="text-xl font-bold">ড্রাইভার হিসেবে আয় করুন</h2>
+            <p class="text-xs text-gray-400 mt-1">সঠিক তথ্য দিয়ে রেজিস্ট্রেশন সম্পন্ন করুন</p>
+        </div>
+
+        <div class="space-y-4">
+            <input type="text" id="dr-name" placeholder="পুরো নাম" class="uber-input">
+            <input type="tel" id="dr-phone" placeholder="মোবাইল নম্বর" class="uber-input">
+            <input type="text" id="dr-vehicle" placeholder="গাড়ির নম্বর (উদা: WB 0011)" class="uber-input">
+            
+            <select id="dr-cat" class="uber-input">
+                <option value="Bike">Bike (৳৮/কিমি)</option>
+                <option value="Toto">Toto (৳১০/কিমি)</option>
+                <option value="Auto">Auto (৳১৫/কিমি)</option>
+                <option value="Car">Car (৳২০/কিমি)</option>
+            </select>
+
+            <div class="bg-amber-500/10 border border-amber-500/20 p-4 rounded-xl">
+                <p class="text-[10px] text-amber-500 font-bold mb-2 uppercase">ডকুমেন্ট আপলোড (লিঙ্ক দিন)</p>
+                <input type="text" id="dr-doc" placeholder="আধার/লাইসেন্স ছবির URL" class="uber-input text-xs">
+            </div>
+
+            <button onclick="registerDriver()" class="w-full btn-main py-4">রেজিস্ট্রেশন করুন</button>
+        </div>
+    </section>
+
+    <section id="admin-page" class="hidden p-5 flex flex-col justify-center h-[70vh] space-y-4">
+        <h2 class="text-center font-bold text-amber-500">ADMIN CONTROL</h2>
+        <input type="email" id="ad-email" placeholder="ইমেল" class="uber-input">
+        <input type="password" id="ad-pass" placeholder="পাসওয়ার্ড" class="uber-input">
+        <button onclick="adminLogin()" class="w-full btn-main py-4">লগইন</button>
+    </section>
+
+</div>
+
+<div id="search-overlay" class="hidden fixed inset-0 bg-black/95 z-50 flex flex-col items-center justify-center p-10 text-center">
+    <div class="loader mb-6"></div>
+    <h2 class="text-2xl font-bold">ড্রাইভার খোঁজা হচ্ছে...</h2>
+    <p class="text-sm text-gray-400 mt-2">আপনার অনুরোধটি আশেপাশে পাঠানো হচ্ছে</p>
+    <button onclick="cancelSearch()" class="mt-10 text-red-500 underline">বাতিল করুন</button>
+</div>
+
+<script>
+// Firebase Configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyCdgkIjVju1HfuP4w9acVsjvASUqmM_ZPo",
+  authDomain: "cab-share-app-d9183.firebaseapp.com",
+  projectId: "cab-share-app-d9183",
+  storageBucket: "cab-share-app-d9183.firebasestorage.app",
+  messagingSenderId: "565196219001",
+  appId: "1:565196219001:web:a7d10421616313417f2aa8",
+  measurementId: "G-FWY2K363TD"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let selectedVehicle = null;
+
+// Page Navigation
+function switchPage(page) {
+    document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+    document.querySelectorAll('nav div').forEach(d => d.classList.remove('nav-active'));
+    document.getElementById(page + '-page').classList.remove('hidden');
+    document.getElementById('nav-' + page).classList.add('nav-active');
+}
+
+// Render Vehicle List
+const vehicles = [
+    { id: 'Bike', name: 'বাইক', rate: 8, icon: 'motorcycle' },
+    { id: 'Toto', name: 'টোটো', rate: 10, icon: 'van-shuttle' },
+    { id: 'Auto', name: 'অটো', rate: 15, icon: 'taxi' },
+    { id: 'Car', name: 'প্রাইভেট কার', rate: 20, icon: 'car-side' }
+];
+
+function renderVehicles() {
+    const container = document.getElementById('vehicle-list');
+    container.innerHTML = vehicles.map(v => `
+        <div onclick="selectV('${v.id}', ${v.rate}, this)" class="v-card bg-[#1A1A1A] p-4 rounded-xl flex justify-between items-center cursor-pointer border border-transparent">
+            <div class="flex items-center gap-4">
+                <i class="fa-solid fa-${v.icon} text-xl text-amber-500"></i>
+                <div><p class="font-bold">${v.name}</p><p class="text-[10px] text-gray-500">৳${v.rate}/কিমি</p></div>
+            </div>
+            <i class="fa-solid fa-chevron-right text-xs opacity-20"></i>
+        </div>
+    `).join('');
+}
+renderVehicles();
+
+function selectV(id, rate, el) {
+    selectedVehicle = { id, rate };
+    document.querySelectorAll('.v-card').forEach(c => c.style.borderColor = 'transparent');
+    el.style.borderColor = '#FFC043';
+}
+
+// Actions
+function bookRide() {
+    const pickup = document.getElementById('p-up').value;
+    const drop = document.getElementById('d-off').value;
+    if(!selectedVehicle || !pickup || !drop) return alert("সব তথ্য পূরণ করুন!");
+    
+    document.getElementById('search-overlay').classList.remove('hidden');
+    db.ref('rides/').push({
+        pickup, drop, vehicle: selectedVehicle.id, rate: selectedVehicle.rate, status: 'searching', time: Date.now()
+    });
+}
+
+function registerDriver() {
+    const name = document.getElementById('dr-name').value;
+    const phone = document.getElementById('dr-phone').value;
+    const vNo = document.getElementById('dr-vehicle').value;
+    const doc = document.getElementById('dr-doc').value;
+    const cat = document.getElementById('dr-cat').value;
+
+    if(!name || !phone || !vNo) return alert("দয়া করে নাম ও নম্বর দিন!");
+
+    db.ref('drivers/' + phone).set({
+        name, phone, vehicleNo: vNo, category: cat, document: doc, status: 'inactive'
+    }).then(() => {
+        alert("রেজিস্ট্রেশন সফল! অ্যাডমিন থেকে আপনার আইডি ভেরিফাই হওয়ার পর আপনি রাইড পাবেন।");
+    });
+}
+
+function adminLogin() {
+    const email = document.getElementById('ad-email').value;
+    const pass = document.getElementById('ad-pass').value;
+    if(email === 'jayantakirtania410@gmail.com' && pass === '787648255') {
+        alert("অ্যাডমিন প্যানেল লোড হচ্ছে...");
+        // Logic for admin panel activation
+    } else {
+        alert("ইমেল বা পাসওয়ার্ড ভুল!");
+    }
+}
+
+function cancelSearch() {
+    document.getElementById('search-overlay').classList.add('hidden');
+}
+</script>
+</body>
+</html>
